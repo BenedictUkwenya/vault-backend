@@ -187,7 +187,7 @@ async function chat(req, res) {
   const system = buildSystemPrompt({ profile, deals, businesses, owned, pro });
 
   try {
-    const raw = await aiService.chatCompletion([{ role: 'system', content: system }, ...messages], { maxTokens: 700 });
+    const raw = await aiService.chatCompletion([{ role: 'system', content: system }, ...messages], { maxTokens: 500 });
     const { reply, actions } = extractActions(raw, {
       dealIds: new Set((deals || []).map((d) => d.id)),
       businessIds: new Set((businesses || []).map((b) => b.id)),
