@@ -75,6 +75,13 @@ function codeBlock(code) {
 
 async function sendEmail({ to, subject, html, text }) {
   if (!to) throw new Error('Missing email recipient');
+  // Reserved test domains (RFC 2606) can never receive mail; skip them so QA accounts
+  // work and the sender reputation isn't hurt by guaranteed bounces.
+  const recipients = (Array.isArray(to) ? to : [to]).map((r) => String(r).trim().toLowerCase());
+  if (recipients.every((r) => /@(example\.(com|net|org)|[^@]+\.(test|invalid|example))$/.test(r))) {
+    logger.info('email skipped for reserved test domain', { subject });
+    return { id: null, skipped: true };
+  }
   try {
     const resend = getResend();
     const { data, error } = await resend.emails.send({
