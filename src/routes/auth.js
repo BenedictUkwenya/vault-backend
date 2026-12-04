@@ -11,6 +11,14 @@ const otpLimiter = createLimiter('otp', {
   message: { error: 'Too many attempts. Please try again later.' },
 });
 
+// Slow down password guessing: 10 tries per email+IP per 15 minutes.
+const loginLimiter = createLimiter('login', {
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyGenerator: (req) => `login:${String(req.body?.email || '').trim().toLowerCase()}:${req.ip}`,
+  message: { error: 'Too many sign-in attempts. Wait 15 minutes or reset your password.' },
+});
+
 router.post(
   '/register',
   [
@@ -41,6 +49,7 @@ router.post(
 
 router.post(
   '/login',
+  loginLimiter,
   [
     body('email').isEmail().normalizeEmail(),
     body('password').notEmpty(),
