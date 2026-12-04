@@ -257,7 +257,11 @@ async function deleteAccount(req, res) {
 
   await supabase.from('profiles').update({ is_banned: true }).eq('id', userId);
   const { error } = await supabase.auth.admin.deleteUser(userId);
-  if (error) return res.status(400).json({ error: error.message });
+  if (error) {
+    // Never leave someone locked out of an account that still exists.
+    await supabase.from('profiles').update({ is_banned: false }).eq('id', userId);
+    return res.status(400).json({ error: 'We could not delete your account. Please try again or contact support.' });
+  }
 
   res.json({ deleted: true, canceled_subscriptions: subscriptions?.length ?? 0 });
 }
