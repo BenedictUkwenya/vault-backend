@@ -72,8 +72,19 @@ async function scanMember(req, res) {
   });
 }
 
+// Internal review/billing fields never go to the public.
+const PRIVATE_FIELDS = ['owner_id', 'reviewed_by', 'reviewed_at', 'rejection_reason', 'subscription_status', 'subscription_expires_at', 'terms_accepted_at', 'terms_version'];
+function publicBusiness(b) {
+  if (!b) return b;
+  const out = { ...b };
+  for (const k of PRIVATE_FIELDS) delete out[k];
+  return out;
+}
+
 async function list(req, res) {
-  const { category_id, city, search, page = 1, limit = 20 } = req.query;
+  const { category_id, city, search } = req.query;
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
   const offset = (page - 1) * limit;
 
   let query = supabase
@@ -89,7 +100,7 @@ async function list(req, res) {
   const { data, error, count } = await query;
   if (error) return res.status(400).json({ error: error.message });
 
-  res.json({ businesses: data, total: count, page: Number(page), limit: Number(limit) });
+  res.json({ businesses: (data || []).map(publicBusiness), total: count, page, limit });
 }
 
 async function trending(req, res) {
@@ -105,7 +116,7 @@ async function trending(req, res) {
   const { data, error } = await query;
 
   if (error) return res.status(400).json({ error: error.message });
-  res.json(data);
+  res.json((data || []).map(publicBusiness));
 }
 
 async function getById(req, res) {
@@ -129,7 +140,7 @@ async function getById(req, res) {
   if (data.credential_expires_at && new Date(data.credential_expires_at).getTime() < Date.now() && !isOwnerOrAdmin) {
     return res.status(404).json({ error: 'Business not found' });
   }
-  res.json(data);
+  res.json(isOwnerOrAdmin ? data : publicBusiness(data));
 }
 
 async function recordView(req, res) {
