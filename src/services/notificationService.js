@@ -40,17 +40,17 @@ async function createNotification({
 }) {
   if (!userId || !title) return null;
 
-  const { data: row, error } = await supabase
-    .from('notifications')
-    .insert({
-      user_id: userId,
-      title,
-      body: body || '',
-      type,
-      data,
-    })
-    .select()
-    .single();
+  const insert = (t) =>
+    supabase
+      .from('notifications')
+      .insert({ user_id: userId, title, body: body || '', type: t, data: { ...data, kind: data?.kind || type } })
+      .select()
+      .single();
+  let { data: row, error } = await insert(type);
+  // An unknown type must never swallow the notification: fall back to 'system'.
+  if (error && /notification_type/.test(error.message) && type !== 'system') {
+    ({ data: row, error } = await insert('system'));
+  }
 
   if (error) {
     logger.error('createNotification insert failed', { userId, error: error.message });
