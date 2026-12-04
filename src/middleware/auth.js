@@ -31,11 +31,17 @@ async function authenticate(req, res, next) {
   }
 
   req.user = data.user;
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('role, membership_tier, membership_expires_at, referral_code, is_banned, student_verified_at, ambassador_unlocked_at')
     .eq('id', data.user.id)
     .single();
+
+  // A failed lookup (not "no row") must not look like "no permission" to role checks.
+  if (profileError && profileError.code !== 'PGRST116') {
+    console.error('[auth] profile lookup failed', profileError.message);
+    return res.status(503).json({ error: 'Could not load your account. Please try again.' });
+  }
 
   if (profile?.is_banned) {
     return res.status(403).json({ error: 'Account disabled' });
