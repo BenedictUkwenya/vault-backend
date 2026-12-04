@@ -111,7 +111,8 @@ async function list(req, res) {
 
   const { data, error } = await query;
   if (error) return res.status(400).json({ error: error.message });
-  res.json({ pros: data || [] });
+  // Contact details are for signed-in members on a profile, not for bulk listing.
+  res.json({ pros: (data || []).map(({ phone, email, ...rest }) => rest) });
 }
 
 async function foundingWall(req, res) {
@@ -166,6 +167,10 @@ async function getById(req, res) {
   pro.badges = await onboarding.publicBadges('pro', data.id);
   if (pro.credential_expires_at && new Date(pro.credential_expires_at).getTime() < Date.now() && pro.status === 'approved') {
     return res.status(404).json({ error: 'BL Pro not found' });
+  }
+  if (!req.user) {
+    delete pro.phone;
+    delete pro.email;
   }
   res.json(pro);
 }

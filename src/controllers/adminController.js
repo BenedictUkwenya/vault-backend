@@ -331,9 +331,9 @@ async function listBusinesses(req, res) {
 }
 
 async function approveBusiness(req, res) {
-  // The web admin approves without a checklist; the mobile QA flow always sends one.
-  const checklist = req.body?.checklist ? qaService.normalizeChecklist('business', req.body.checklist) : null;
-  if (checklist && !qaService.isComplete('business', checklist)) {
+  // Same bar as BL Pro: every approval needs a completed quality-assurance checklist.
+  const checklist = qaService.normalizeChecklist('business', req.body?.checklist);
+  if (!qaService.isComplete('business', checklist)) {
     return res.status(400).json({ error: 'Complete every quality-assurance check before approving.' });
   }
 
