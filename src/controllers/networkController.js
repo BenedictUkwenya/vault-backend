@@ -28,11 +28,7 @@ function suggestTier(application, overrideTier) {
 }
 
 function inviteRedirectUrl() {
-  return (
-    process.env.NETWORK_INVITE_REDIRECT_URL ||
-    process.env.FRONTEND_URL ||
-    'https://www.blacklimitless.com'
-  );
+  return require('../utils/siteUrl').siteUrl(process.env.NETWORK_INVITE_REDIRECT_URL);
 }
 
 function randomTempPassword() {

@@ -43,11 +43,7 @@ function generateCode() {
 }
 
 function referralWebBase() {
-  return (
-    process.env.REFERRAL_LANDING_BASE_URL ||
-    process.env.FRONTEND_URL ||
-    'https://www.blacklimitless.com'
-  ).replace(/\/$/, '');
+  return require('../utils/siteUrl').siteUrl(process.env.REFERRAL_LANDING_BASE_URL);
 }
 
 function shareUrls(code) {

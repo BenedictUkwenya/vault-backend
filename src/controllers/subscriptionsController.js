@@ -156,8 +156,7 @@ const DEFAULT_SITE = 'https://www.blacklimitless.com';
 
 /** FRONTEND_URL may be missing or scheme-less on a deployment; Stripe needs an absolute URL. */
 function siteUrl() {
-  const raw = String(process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
-  return /^https?:\/\/[^/]+/i.test(raw) ? raw : DEFAULT_SITE;
+  return require('../utils/siteUrl').siteUrl();
 }
 
 function safeReturnUrl(url, fallbackPath) {
