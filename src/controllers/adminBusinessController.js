@@ -29,6 +29,7 @@ async function getBusiness(req, res) {
   ]);
 
   const { category, ...rest } = biz;
+  await require('../utils/evidenceStorage').signEvidenceFields(rest);
   res.json({
     ...rest,
     category_name: category?.name || null,

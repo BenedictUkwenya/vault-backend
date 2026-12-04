@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { toEvidenceRef, signEvidenceFields } = require('../utils/evidenceStorage');
 const logger = require('../config/logger');
 const { ensureBusinessRole } = require('../utils/ensureBusinessRole');
 const notificationService = require('../services/notificationService');
@@ -324,7 +325,9 @@ async function listBusinesses(req, res) {
       .in('id', ids);
     extras = Object.fromEntries((rows || []).map((r) => [r.id, r]));
   }
-  res.json({ businesses: (data || []).map((b) => ({ ...b, ...(extras[b.id] || {}) })), total: count });
+  const list = (data || []).map((b) => ({ ...b, ...(extras[b.id] || {}) }));
+  await signEvidenceFields(list);
+  res.json({ businesses: list, total: count });
 }
 
 async function approveBusiness(req, res) {

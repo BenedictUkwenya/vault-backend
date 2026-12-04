@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { toEvidenceRef, signEvidenceFields } = require('../utils/evidenceStorage');
 const logger = require('../config/logger');
 const { ensureBusinessRole } = require('../utils/ensureBusinessRole');
 const membership = require('../services/membershipService');
@@ -73,7 +74,7 @@ async function scanMember(req, res) {
 }
 
 // Internal review/billing fields never go to the public.
-const PRIVATE_FIELDS = ['owner_id', 'reviewed_by', 'reviewed_at', 'rejection_reason', 'subscription_status', 'subscription_expires_at', 'terms_accepted_at', 'terms_version'];
+const PRIVATE_FIELDS = ['owner_id', 'reviewed_by', 'reviewed_at', 'rejection_reason', 'subscription_status', 'subscription_expires_at', 'terms_accepted_at', 'terms_version', 'evidence_urls', 'evidence_note', 'legal_name', 'entity_type', 'signer_name', 'signer_title', 'payment_method', 'info_request'];
 function publicBusiness(b) {
   if (!b) return b;
   const out = { ...b };
@@ -140,6 +141,7 @@ async function getById(req, res) {
   if (data.credential_expires_at && new Date(data.credential_expires_at).getTime() < Date.now() && !isOwnerOrAdmin) {
     return res.status(404).json({ error: 'Business not found' });
   }
+  if (isOwnerOrAdmin) await signEvidenceFields(data);
   res.json(isOwnerOrAdmin ? data : publicBusiness(data));
 }
 
@@ -288,7 +290,7 @@ async function register(req, res) {
   const evidenceUrls = Array.isArray(req.body.evidence_urls)
     ? req.body.evidence_urls
         .filter((u) => typeof u === 'string' && /^https:\/\//i.test(u.trim()))
-        .map((u) => u.trim().slice(0, 600))
+        .map((u) => toEvidenceRef(u.trim()).slice(0, 600))
         .slice(0, 6)
     : [];
   if (terms.clientOnCurrentAgreements(req)) {
@@ -388,6 +390,7 @@ async function getMy(req, res) {
 
   await ensureBusinessRole(req.user.id);
 
+  await signEvidenceFields(data);
   res.json(data);
 }
 

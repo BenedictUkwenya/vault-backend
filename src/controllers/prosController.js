@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { toEvidenceRef, signEvidenceFields } = require('../utils/evidenceStorage');
 const logger = require('../config/logger');
 const notificationService = require('../services/notificationService');
 const qaService = require('../services/qaService');
@@ -58,7 +59,7 @@ function buildApplication(body, strict) {
     services: cleanServices(body.services),
     avatar_url: cleanUrls([body.avatar_url], 1)[0] || null,
     portfolio_urls: cleanUrls(body.portfolio_urls, 12),
-    proof_urls: cleanUrls(body.proof_urls, 6),
+    proof_urls: cleanUrls(body.proof_urls, 6).map(toEvidenceRef),
     service_mode: ['online', 'in_person', 'both'].includes(body.service_mode) ? body.service_mode : null,
     service_area: cleanText(body.service_area, 120),
     payment_method: cleanText(body.payment_method, 160),
@@ -141,6 +142,7 @@ async function foundingWall(req, res) {
 async function getMy(req, res) {
   const { data, error } = await supabase.from('bl_pros').select('*').eq('user_id', req.user.id).maybeSingle();
   if (error) return res.status(400).json({ error: error.message });
+  if (data) await signEvidenceFields(data);
   res.json({ pro: data || null });
 }
 
@@ -287,6 +289,7 @@ async function adminList(req, res) {
         .then((r) => r.count || 0)
     )
   );
+  await signEvidenceFields(data || []);
   res.json({ pros: data || [], counts: Object.fromEntries(STATUSES.map((s, i) => [s, counts[i]])) });
 }
 
