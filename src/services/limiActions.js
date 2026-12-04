@@ -24,7 +24,7 @@ const SCREENS = {
   founding_wall: { href: '/founding-wall', label: 'Founding Wall', about: 'Founding businesses, members and BL Pros' },
   waitlist: { href: '/waitlist', label: 'City waitlist', about: 'Join the waitlist for cities launching soon' },
   feedback: { href: '/feedback', label: 'Send feedback', about: 'Send ideas, bug reports or complaints to the team' },
-  support: { href: '/legal?section=support', label: 'Contact support', about: 'Support page: email the team about account, billing, bookings, redemptions, privacy, deletion' },
+  support: { href: '/feedback', label: 'Contact support', about: 'Support page: email the team about account, billing, bookings, redemptions, privacy, deletion' },
   terms: { href: '/legal', label: 'Terms & privacy', about: 'Member, business and BL Pro terms, privacy policy' },
   business_register: { href: '/business-portal/register', label: 'List my business', about: 'Register a business to become a partner (reviewed by the team)' },
   business_dashboard: { href: '/(business-tabs)/dashboard', label: 'Business dashboard', about: 'Business owners only: listing status, deals, scanner, bookings', owner: true },

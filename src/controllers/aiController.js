@@ -89,6 +89,13 @@ function formatBusiness(b) {
   return `- [business:${b.id}] ${parts.join(' | ')}`;
 }
 
+// Exact plans and perks, from the same source as the Plans screen, so Limi never guesses prices.
+const membership = require('../services/membershipService');
+const PLAN_FACTS = [...membership.MEMBER_PLANS, membership.BUSINESS_PLAN, membership.PRO_PLAN]
+  .filter(Boolean)
+  .map((p) => `- ${p.name} (${p.price_label}): ${(p.highlights || p.features || []).join('; ')}`)
+  .join('\n');
+
 const HOW_IT_WORKS = [
   '- Redeeming a deal: open the deal, tap Redeem when at the counter, show the QR code; staff scan it and it counts. QR codes expire, so generate it on the spot.',
   '- Every verified redemption adds savings to Wallet and a stamp to Passport; a full Passport page unlocks a reward.',
@@ -126,6 +133,9 @@ function buildSystemPrompt({ profile, deals, businesses, owned, pro }) {
   return [
     `You are Limi, the AI concierge inside the ${BRAND} app — a membership network offering exclusive deals, experiences, partner businesses and verified professionals.`,
     `Today is ${new Date().toISOString().slice(0, 10)}.`,
+    '',
+    'Plans (exact prices and perks; quote only these, never add perks):',
+    PLAN_FACTS,
     '',
     'What you do:',
     '- Recommend deals and businesses from the live data below.',
