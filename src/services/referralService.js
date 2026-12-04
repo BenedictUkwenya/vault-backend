@@ -116,6 +116,15 @@ async function applyReferral(newUserId, code) {
 
   if (existing) return { error: 'Referral code already applied' };
 
+  // No loops: you can't be referred by someone you referred.
+  const { data: reverse } = await supabase
+    .from('referrals')
+    .select('id')
+    .eq('referrer_id', newUserId)
+    .eq('referred_id', referrer.id)
+    .maybeSingle();
+  if (reverse) return { error: 'You invited this member, so you can’t use their code.' };
+
   const { error } = await supabase.from('referrals').insert({
     referrer_id: referrer.id,
     referred_id: newUserId,
