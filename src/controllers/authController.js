@@ -14,6 +14,9 @@ async function register(req, res) {
 
   const { email, password, full_name, referral_code, accepted_terms } = req.body;
   const emailNorm = String(email).trim().toLowerCase();
+  if (accepted_terms !== true && accepted_terms !== 'true') {
+    return res.status(422).json({ error: 'Please accept the Member and Platform Terms to create an account.' });
+  }
 
   const { data, error } = await supabase.auth.admin.createUser({
     email: emailNorm,
