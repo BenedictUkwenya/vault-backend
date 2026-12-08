@@ -116,7 +116,7 @@ async function verifyEmail(req, res) {
     logger.warn('welcome email failed', { email: emailNorm, message: err.message });
   }
 
-  const { data: session, error: signInErr } = await supabase.auth.signInWithPassword({
+  const { data: session, error: signInErr } = await supabase.createSessionClient().auth.signInWithPassword({
     email: emailNorm,
     password,
   });
@@ -171,7 +171,7 @@ async function login(req, res) {
   const { email, password } = req.body;
   const emailNorm = String(email).trim().toLowerCase();
 
-  const { data, error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabase.createSessionClient().auth.signInWithPassword({
     email: emailNorm,
     password,
   });
