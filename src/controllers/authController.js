@@ -10,7 +10,7 @@ const { termsAcceptanceFields, writeWithTermsFallback } = terms;
 
 async function register(req, res) {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(422).json({ errors: errors.array() });
+  if (!errors.isEmpty()) return res.status(422).json({ error: errors.array()[0].msg, errors: errors.array() });
 
   const { email, password, full_name, referral_code, accepted_terms } = req.body;
   const emailNorm = String(email).trim().toLowerCase();
@@ -88,7 +88,7 @@ async function register(req, res) {
 
 async function verifyEmail(req, res) {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(422).json({ errors: errors.array() });
+  if (!errors.isEmpty()) return res.status(422).json({ error: errors.array()[0].msg, errors: errors.array() });
 
   const emailNorm = String(req.body.email).trim().toLowerCase();
   const { code, password } = req.body;
@@ -139,7 +139,7 @@ async function verifyEmail(req, res) {
 
 async function resendVerify(req, res) {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(422).json({ errors: errors.array() });
+  if (!errors.isEmpty()) return res.status(422).json({ error: errors.array()[0].msg, errors: errors.array() });
 
   const emailNorm = String(req.body.email).trim().toLowerCase();
   const userId = await findAuthUserIdByEmail(emailNorm);
@@ -166,7 +166,7 @@ async function resendVerify(req, res) {
 
 async function login(req, res) {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(422).json({ errors: errors.array() });
+  if (!errors.isEmpty()) return res.status(422).json({ error: errors.array()[0].msg, errors: errors.array() });
 
   const { email, password } = req.body;
   const emailNorm = String(email).trim().toLowerCase();
@@ -197,7 +197,7 @@ async function logout(req, res) {
 
 async function forgotPassword(req, res) {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(422).json({ errors: errors.array() });
+  if (!errors.isEmpty()) return res.status(422).json({ error: errors.array()[0].msg, errors: errors.array() });
 
   const emailNorm = String(req.body.email).trim().toLowerCase();
   const userId = await findAuthUserIdByEmail(emailNorm);
@@ -216,7 +216,7 @@ async function forgotPassword(req, res) {
 
 async function resetPasswordWithCode(req, res) {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(422).json({ errors: errors.array() });
+  if (!errors.isEmpty()) return res.status(422).json({ error: errors.array()[0].msg, errors: errors.array() });
 
   const emailNorm = String(req.body.email).trim().toLowerCase();
   const { code, new_password, password } = req.body;
@@ -251,7 +251,7 @@ async function resetPasswordWithCode(req, res) {
 
 async function resetPassword(req, res) {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(422).json({ errors: errors.array() });
+  if (!errors.isEmpty()) return res.status(422).json({ error: errors.array()[0].msg, errors: errors.array() });
 
   if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
 

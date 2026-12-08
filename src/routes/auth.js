@@ -22,9 +22,9 @@ const loginLimiter = createLimiter('login', {
 router.post(
   '/register',
   [
-    body('email').isEmail().normalizeEmail(),
-    body('password').isLength({ min: 8 }),
-    body('full_name').trim().notEmpty(),
+    body('email').isEmail().withMessage('Enter a valid email address.').normalizeEmail(),
+    body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters.'),
+    body('full_name').trim().notEmpty().withMessage('Enter your first and last name.'),
   ],
   asyncHandler(authController.register)
 );
@@ -33,9 +33,9 @@ router.post(
   '/verify-email',
   otpLimiter,
   [
-    body('email').isEmail().normalizeEmail(),
-    body('code').trim().isLength({ min: 4, max: 8 }),
-    body('password').isLength({ min: 8 }),
+    body('email').isEmail().withMessage('Enter a valid email address.').normalizeEmail(),
+    body('code').trim().isLength({ min: 4, max: 8 }).withMessage('Enter the 6-digit code from your email.'),
+    body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters.'),
   ],
   asyncHandler(authController.verifyEmail)
 );
@@ -43,7 +43,7 @@ router.post(
 router.post(
   '/resend-verify',
   otpLimiter,
-  [body('email').isEmail().normalizeEmail()],
+  [body('email').isEmail().withMessage('Enter a valid email address.').normalizeEmail()],
   asyncHandler(authController.resendVerify)
 );
 
@@ -51,8 +51,8 @@ router.post(
   '/login',
   loginLimiter,
   [
-    body('email').isEmail().normalizeEmail(),
-    body('password').notEmpty(),
+    body('email').isEmail().withMessage('Enter a valid email address.').normalizeEmail(),
+    body('password').notEmpty().withMessage('Enter your password.'),
   ],
   asyncHandler(authController.login)
 );
@@ -62,7 +62,7 @@ router.post('/logout', authenticate, asyncHandler(authController.logout));
 router.post(
   '/forgot-password',
   otpLimiter,
-  [body('email').isEmail().normalizeEmail()],
+  [body('email').isEmail().withMessage('Enter a valid email address.').normalizeEmail()],
   asyncHandler(authController.forgotPassword)
 );
 
@@ -70,10 +70,10 @@ router.post(
   '/reset-password-with-code',
   otpLimiter,
   [
-    body('email').isEmail().normalizeEmail(),
-    body('code').trim().isLength({ min: 4, max: 8 }),
-    body('new_password').optional().isLength({ min: 8 }),
-    body('password').optional().isLength({ min: 8 }),
+    body('email').isEmail().withMessage('Enter a valid email address.').normalizeEmail(),
+    body('code').trim().isLength({ min: 4, max: 8 }).withMessage('Enter the 6-digit code from your email.'),
+    body('new_password').optional().isLength({ min: 8 }).withMessage('Password must be at least 8 characters.'),
+    body('password').optional().isLength({ min: 8 }).withMessage('Password must be at least 8 characters.'),
   ],
   asyncHandler(authController.resetPasswordWithCode)
 );
@@ -81,7 +81,7 @@ router.post(
 router.post(
   '/reset-password',
   authenticate,
-  [body('password').isLength({ min: 8 })],
+  [body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters.')],
   asyncHandler(authController.resetPassword)
 );
 

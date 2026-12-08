@@ -62,11 +62,16 @@ async function verifyOtp(email, purpose, code) {
 
   if (error) return { ok: false, error: error.message };
   const row = rows?.[0];
-  if (!row) return { ok: false, error: 'No active code. Request a new one.' };
+  if (!row) {
+    return {
+      ok: false,
+      error: `No code is waiting for ${emailNorm}. A code only works for the email it was sent to. Check the address or tap Resend code.`,
+    };
+  }
 
   if (new Date(row.expires_at) < new Date()) {
     await supabase.from('email_otps').update({ consumed_at: new Date().toISOString() }).eq('id', row.id);
-    return { ok: false, error: 'Code expired. Request a new one.' };
+    return { ok: false, error: 'This code has expired (codes last 15 minutes). Tap Resend code for a new one.' };
   }
 
   if (row.attempts >= MAX_ATTEMPTS) {
