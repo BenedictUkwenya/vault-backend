@@ -175,7 +175,13 @@ async function handleNotification(signedPayload) {
   if (!signedPayload) throw badRequest('Missing signedPayload.');
   const environment = claimedEnvironment(signedPayload, (p) => p.data?.environment);
   const verifier = verifierFor(environment);
-  const notification = await verifier.verifyAndDecodeNotification(signedPayload);
+  let notification;
+  try {
+    notification = await verifier.verifyAndDecodeNotification(signedPayload);
+  } catch (err) {
+    logger.warn('Apple notification failed verification', { message: err.message });
+    throw badRequest('Notification could not be verified.');
+  }
   const data = notification.data;
   if (!data?.signedTransactionInfo) {
     logger.info('Apple notification without a transaction', { type: notification.notificationType });
