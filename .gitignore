@@ -29,3 +29,9 @@ Thumbs.db
 .idea/
 
 .revyl/
+
+# Apple private keys
+*.p8
+
+.vercel
+.env*

@@ -4,8 +4,7 @@ const logger = require('../config/logger');
 const referralService = require('../services/referralService');
 const membership = require('../services/membershipService');
 const notificationService = require('../services/notificationService');
-const { syncEffectiveTier } = require('../services/tierSync');
-const { grantFounding } = require('../services/foundingService');
+const { applySubscriptionEffects, must } = require('../services/subscriptionEffects');
 
 async function webhook(req, res) {
   const sig = req.headers['stripe-signature'];
@@ -52,12 +51,6 @@ async function webhook(req, res) {
   res.json({ received: true });
 }
 
-/** Supabase returns errors instead of throwing; throw so Stripe gets a 500 and retries. */
-function must(result, what) {
-  if (result?.error) throw new Error(`${what}: ${result.error.message}`);
-  return result;
-}
-
 /**
  * The tier comes from the price actually paid. Metadata is client-influenced at
  * checkout time, so it may only ever lower the tier, never raise it to VIP.
@@ -91,7 +84,7 @@ function subscriptionGrantsAccess(status) {
 async function handleSubscriptionUpsert(sub) {
   const customerId = sub.customer;
   const isActive = subscriptionGrantsAccess(sub.status);
-  const { isBusiness, providerType, metaType } = resolveSubMeta(sub);
+  const { metaType } = resolveSubMeta(sub);
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -127,30 +120,13 @@ async function handleSubscriptionUpsert(sub) {
     'upsert subscription'
   );
 
-  if (isBusiness) {
-    must(
-      await supabase
-        .from('businesses')
-        .update({
-          subscription_status: isActive ? 'active' : 'none',
-          subscription_expires_at: expiresAt,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('owner_id', profile.id),
-      'update business subscription'
-    );
-  }
-  // Every plan sets the member tier: provider plans include Member discount access.
-  await syncEffectiveTier(profile.id);
-  if (isActive && providerType) await grantFounding(providerType, profile.id);
-  if (isActive && !providerType) {
-    await supabase.from('profiles').update({ preferred_membership_tier: null }).eq('id', profile.id);
-  }
-
-  // Trials grant access but don't count as a paid referral until the first charge.
-  if (sub.status === 'active' && !providerType) {
-    await referralService.recordReferralEvent(profile.id, 'subscribe');
-  }
+  await applySubscriptionEffects({
+    userId: profile.id,
+    subscriptionType: metaType,
+    isActive,
+    expiresAt,
+    countsAsPaid: sub.status === 'active',
+  });
 }
 
 async function handleSubscriptionDeleted(sub) {
@@ -173,21 +149,14 @@ async function handleSubscriptionDeleted(sub) {
     'mark subscription canceled'
   );
 
-  if (isBusiness) {
-    must(
-      await supabase
-        .from('businesses')
-        .update({
-          subscription_status: 'none',
-          subscription_expires_at: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('owner_id', profile.id),
-      'clear business subscription'
-    );
-  }
   // Another live subscription or a complimentary grant may still apply.
-  await syncEffectiveTier(profile.id);
+  await applySubscriptionEffects({
+    userId: profile.id,
+    subscriptionType: isBusiness ? 'business' : 'member',
+    isActive: false,
+    expiresAt: null,
+    countsAsPaid: false,
+  });
 }
 
 async function handlePaymentSucceeded(invoice) {

@@ -4,6 +4,9 @@ const membership = require('../services/membershipService');
 const terms = require('../utils/termsAcceptance');
 const otpService = require('../services/otpService');
 const emailService = require('../services/emailService');
+const logger = require('../config/logger');
+const appleBilling = require('../services/appleBilling');
+const googleBilling = require('../services/googleBilling');
 
 const TRIAL_PERIOD_DAYS = 7;
 // Checkouts abandoned before payment leave these statuses behind; they don't use up the trial.
@@ -108,7 +111,30 @@ async function countVerifiedThisMonth(userId) {
   return (verified.count || 0) + (pending.count || 0);
 }
 
+/**
+ * App Store / Google Play plans whose saved period ended without a renewal notice
+ * (notifications delayed or not set up): re-read them from the store before answering.
+ */
+async function refreshLapsedStoreSubs(userId) {
+  const { data } = await supabase
+    .from('subscriptions')
+    .select('provider, store_subscription_id, store_environment')
+    .eq('user_id', userId)
+    .in('provider', ['apple', 'google'])
+    .in('status', ['active', 'trialing', 'past_due'])
+    .lt('current_period_end', new Date().toISOString());
+  for (const sub of data || []) {
+    try {
+      if (sub.provider === 'apple') await appleBilling.refresh(userId, sub.store_subscription_id, sub.store_environment);
+      else await googleBilling.refresh(userId, sub.store_subscription_id);
+    } catch (err) {
+      logger.warn('Store subscription refresh failed', { provider: sub.provider, message: err.message });
+    }
+  }
+}
+
 async function getStatus(req, res) {
+  await refreshLapsedStoreSubs(req.user.id);
   const { data: profile } = await supabase
     .from('profiles')
     .select('membership_tier, membership_expires_at, stripe_customer_id, student_verified_at')
@@ -123,6 +149,12 @@ async function getStatus(req, res) {
     .order('updated_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+
+  const { data: activeSubs } = await supabase
+    .from('subscriptions')
+    .select('provider, subscription_type, store_product_id, cancel_at_period_end, current_period_end')
+    .eq('user_id', req.user.id)
+    .in('status', ['active', 'trialing', 'past_due']);
 
   const tier = membership.effectiveTier(profile);
   const limit = membership.redemptionLimitForTier(tier);
@@ -140,6 +172,8 @@ async function getStatus(req, res) {
     expires_at: profile?.membership_expires_at,
     student_verified_at: profile?.student_verified_at ?? null,
     subscription,
+    // Which store bills each live plan, so the app can send people to the right place to manage it.
+    active_subscriptions: activeSubs || [],
     trial_eligible: trialEligible,
     trial_period_days: TRIAL_PERIOD_DAYS,
     redemptions: {
@@ -256,6 +290,19 @@ async function createCheckout(req, res) {
   res.json({ checkout_url: session.url, session_id: session.id });
 }
 
+/** StoreKit 2 signed transaction from the iOS app, after a purchase or restore. */
+async function verifyApplePurchase(req, res) {
+  const result = await appleBilling.verifyPurchase(req.user.id, req.body?.signed_transaction);
+  res.json({ plan: result.subscriptionType, active: result.isActive });
+}
+
+/** Google Play purchase token from the Android app, after a purchase or restore. */
+async function verifyGooglePurchase(req, res) {
+  const result = await googleBilling.verifyPurchase(req.user.id, req.body?.purchase_token);
+  if (!result) return res.status(400).json({ error: 'This purchase could not be verified with Google Play.' });
+  res.json({ plan: result.subscriptionType, active: result.isActive });
+}
+
 async function createPortalSession(req, res) {
   const { data: profile } = await supabase
     .from('profiles')
@@ -280,16 +327,31 @@ async function cancel(req, res) {
     .from('subscriptions')
     .select('stripe_subscription_id')
     .eq('user_id', req.user.id)
+    .eq('provider', 'stripe')
     .in('status', ['active', 'trialing'])
     .order('updated_at', { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  if (!subscription) return res.status(404).json({ error: 'No active subscription' });
+  if (!subscription) {
+    return res.status(404).json({
+      error: 'No card subscription to cancel. Plans bought in the App Store or Google Play are cancelled in that store’s subscription settings.',
+    });
+  }
 
   await stripeService.cancelSubscription(subscription.stripe_subscription_id);
 
   res.json({ message: 'Subscription will cancel at end of billing period' });
 }
 
-module.exports = { sendStudentCode, verifyStudentCode, getPlans, getStatus, createCheckout, createPortalSession, cancel };
+module.exports = {
+  sendStudentCode,
+  verifyStudentCode,
+  getPlans,
+  getStatus,
+  createCheckout,
+  createPortalSession,
+  cancel,
+  verifyApplePurchase,
+  verifyGooglePurchase,
+};

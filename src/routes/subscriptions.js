@@ -19,5 +19,7 @@ router.post('/student/send-code', authenticate, studentLimiter, asyncHandler(sub
 router.post('/student/verify', authenticate, studentLimiter, asyncHandler(subscriptionsController.verifyStudentCode));
 router.post('/portal', authenticate, asyncHandler(subscriptionsController.createPortalSession));
 router.post('/cancel', authenticate, asyncHandler(subscriptionsController.cancel));
+router.post('/apple/verify', authenticate, asyncHandler(subscriptionsController.verifyApplePurchase));
+router.post('/google/verify', authenticate, asyncHandler(subscriptionsController.verifyGooglePurchase));
 
 module.exports = router;
