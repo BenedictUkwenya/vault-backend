@@ -47,6 +47,25 @@ function summarizeSavings(rows, now = new Date(), { recentLimit = 10 } = {}) {
       verified_at: r.verified_at,
     }));
 
+  // Six calendar months (UTC) ending this month, in the primary currency only, for
+  // the savings chart. Oldest first; months with no savings are 0.
+  const primary = by_currency[0]?.currency || null;
+  const by_month = [];
+  if (primary) {
+    for (let i = 5; i >= 0; i -= 1) {
+      const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1);
+      const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i + 1, 1);
+      const amount = verified
+        .filter((r) => currencyForCountry(r.country) === primary)
+        .filter((r) => {
+          const at = new Date(r.verified_at).getTime();
+          return at >= start && at < end;
+        })
+        .reduce((sum, r) => sum + (Number(r.savings_amount) || 0), 0);
+      by_month.push({ month: new Date(start).toISOString().slice(0, 7), amount: round2(amount) });
+    }
+  }
+
   return {
     // Kept for builds that read one number. Same value as profiles.total_savings.
     total_savings: round2(verified.reduce((s, r) => s + (Number(r.savings_amount) || 0), 0)),
@@ -54,6 +73,7 @@ function summarizeSavings(rows, now = new Date(), { recentLimit = 10 } = {}) {
     by_currency,
     primary_currency: by_currency[0]?.currency || null,
     recent,
+    by_month,
   };
 }
 

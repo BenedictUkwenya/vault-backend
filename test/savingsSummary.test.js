@@ -77,5 +77,26 @@ test('recent is newest first and limited', () => {
 
 test('empty history', () => {
   const s = summarizeSavings([], NOW);
-  assert.deepEqual(s, { total_savings: 0, redemption_count: 0, by_currency: [], primary_currency: null, recent: [] });
+  assert.deepEqual(s, { total_savings: 0, redemption_count: 0, by_currency: [], primary_currency: null, recent: [], by_month: [] });
+});
+
+test('by_month covers six months of the primary currency, oldest first', () => {
+  const s = summarizeSavings(
+    [
+      row({ savings_amount: 10, verified_at: '2027-03-02T10:00:00Z' }),
+      row({ savings_amount: 5, verified_at: '2027-01-31T23:00:00Z' }),
+      row({ savings_amount: 4, verified_at: '2026-10-01T00:00:00Z' }),
+      row({ savings_amount: 99, verified_at: '2026-09-30T10:00:00Z' }), // before the window
+      row({ savings_amount: 1000, verified_at: '2027-03-03T10:00:00Z', country: 'Nigeria' }), // other currency
+    ],
+    NOW
+  );
+  assert.deepEqual(s.by_month, [
+    { month: '2026-10', amount: 4 },
+    { month: '2026-11', amount: 0 },
+    { month: '2026-12', amount: 0 },
+    { month: '2027-01', amount: 5 },
+    { month: '2027-02', amount: 0 },
+    { month: '2027-03', amount: 10 },
+  ]);
 });
