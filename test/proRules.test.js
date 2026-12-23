@@ -57,3 +57,11 @@ test('cleanCategory', () => {
   assert.deepEqual(rules.cleanCategory('  Hair   &  Beauty '), { value: 'Hair & Beauty' });
   assert.match(rules.cleanCategory('x'.repeat(41)).error, /40/);
 });
+
+test('direct contact: owner always, members only after an accepted Connect', () => {
+  assert.equal(rules.canSeeDirectContact({ isOwner: true }), true);
+  assert.equal(rules.canSeeDirectContact({ isOwner: false, connectionState: 'accepted' }), true);
+  for (const state of ['none', 'pending', 'declined', undefined]) {
+    assert.equal(rules.canSeeDirectContact({ isOwner: false, connectionState: state }), false);
+  }
+});

@@ -177,12 +177,13 @@ async function getById(req, res) {
   if (pro.credential_expires_at && new Date(pro.credential_expires_at).getTime() < Date.now() && pro.status === 'approved') {
     return res.status(404).json({ error: 'BL Pro not found' });
   }
-  if (!req.user) {
+  const viewer = req.user && !isOwner ? await require('./proConnectController').viewerContext(data.id, req.user.id) : null;
+  if (!proRules.canSeeDirectContact({ isOwner, connectionState: viewer?.connection_state })) {
     delete pro.phone;
     delete pro.email;
   }
   const result = proRules.toPublicPro(pro);
-  if (req.user && !isOwner) Object.assign(result, await require('./proConnectController').viewerContext(data.id, req.user.id));
+  if (viewer) Object.assign(result, viewer);
   res.json(result);
 }
 

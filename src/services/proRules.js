@@ -65,6 +65,14 @@ function connectionState(connections) {
   return { state: 'none', connection: null };
 }
 
+/**
+ * Phone and email are shared once the pro accepts a Connect request; the pro
+ * always sees their own. Instagram and website stay public.
+ */
+function canSeeDirectContact({ isOwner, connectionState }) {
+  return !!isOwner || connectionState === 'accepted';
+}
+
 function cleanCategory(value) {
   if (value === undefined) return { value: undefined };
   if (value === null || String(value).trim() === '') return { value: null };
@@ -82,4 +90,5 @@ module.exports = {
   canReview,
   connectionState,
   cleanCategory,
+  canSeeDirectContact,
 };
