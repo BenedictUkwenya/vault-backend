@@ -1,0 +1,8 @@
+# Never upload secrets with a CLI deploy (they live in Vercel environment variables).
+.env*
+*.p8
+keys/
+.revyl/
+# Not needed at runtime
+test/
+supabase/
