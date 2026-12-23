@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
-    "test": "jest"
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "@apple/app-store-server-library": "^3.1.0",

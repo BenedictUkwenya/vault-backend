@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { summarizeSavings } = require('../services/savingsSummary');
 const stripeService = require('../services/stripeService');
 const marketsService = require('../services/marketsService');
 
@@ -20,6 +21,7 @@ async function updateProfile(req, res) {
   if (avatar_url !== undefined) updates.avatar_url = avatar_url;
   if (email_notifications !== undefined) updates.email_notifications = !!email_notifications;
   if (push_notifications !== undefined) updates.push_notifications = !!push_notifications;
+  if (req.body.show_on_guestlists !== undefined) updates.show_on_guestlists = req.body.show_on_guestlists !== false;
 
   if (market_id !== undefined) {
     updates.market_id = market_id || null;
@@ -44,14 +46,32 @@ async function updateProfile(req, res) {
   res.json(data);
 }
 
+/**
+ * Savings per currency (never adds ₦ to $), this month and this year, and recent
+ * verified redemptions. total_savings and redemption_count stay for older builds;
+ * like profiles.total_savings they count only redemptions staff have verified.
+ */
 async function getSavings(req, res) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('redemptions')
-    .select('savings_amount')
-    .eq('user_id', req.user.id);
+    .select('id, deal_id, savings_amount, verified_at, deals(title, savings_basis), businesses(name, country)')
+    .eq('user_id', req.user.id)
+    .not('verified_at', 'is', null)
+    .order('verified_at', { ascending: false })
+    .limit(1000);
+  if (error) return res.status(400).json({ error: error.message });
 
-  const total = (data || []).reduce((sum, r) => sum + (r.savings_amount || 0), 0);
-  res.json({ total_savings: total, redemption_count: (data || []).length });
+  const rows = (data || []).map((r) => ({
+    id: r.id,
+    deal_id: r.deal_id,
+    savings_amount: r.savings_amount,
+    verified_at: r.verified_at,
+    title: r.deals?.title,
+    savings_basis: r.deals?.savings_basis,
+    business_name: r.businesses?.name,
+    country: r.businesses?.country,
+  }));
+  res.json(summarizeSavings(rows));
 }
 
 async function getFavorites(req, res) {

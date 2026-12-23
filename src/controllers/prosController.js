@@ -8,9 +8,11 @@ const { logAdminAction } = require('../utils/adminAudit');
 const FOUNDING_CAPACITY = 100;
 const PUBLIC_COLUMNS =
   'id, display_name, profession, bio, city, state, country, phone, email, website, instagram_handle, ' +
-  'years_experience, services, avatar_url, portfolio_urls, is_founding, founding_number, approved_at, created_at';
+  'years_experience, services, avatar_url, portfolio_urls, is_founding, founding_number, approved_at, created_at, ' +
+  'category, is_featured, featured_order, rating_avg, rating_count, reply_count, median_reply_minutes';
 const onboarding = require('../services/onboarding');
 const terms = require('../utils/termsAcceptance');
+const proRules = require('../services/proRules');
 
 const STATUSES = ['pending', 'needs_information', 'approved', 'rejected', 'suspended'];
 
@@ -97,9 +99,6 @@ async function list(req, res) {
     .from('bl_pros')
     .select(PUBLIC_COLUMNS)
     .eq('status', 'approved')
-    .order('is_founding', { ascending: false })
-    .order('founding_number', { ascending: true, nullsFirst: false })
-    .order('approved_at', { ascending: false })
     .limit(limit);
 
   const q = safeSearchTerm(req.query.search);
@@ -108,11 +107,21 @@ async function list(req, res) {
   if (profession) query = query.ilike('profession', `%${profession}%`);
   const city = safeSearchTerm(req.query.city);
   if (city) query = query.ilike('city', `%${city}%`);
+  // Category chips fall back to profession for pros without a category yet.
+  const category = safeSearchTerm(req.query.category);
+  if (category) query = query.or(`category.ilike.${category},and(category.is.null,profession.ilike.%${category}%)`);
+  if (req.query.featured === 'true') {
+    query = query.eq('is_featured', true).order('featured_order', { ascending: true, nullsFirst: false });
+  }
+  query = query
+    .order('is_founding', { ascending: false })
+    .order('founding_number', { ascending: true, nullsFirst: false })
+    .order('approved_at', { ascending: false });
 
   const { data, error } = await query;
   if (error) return res.status(400).json({ error: error.message });
   // Contact details are for signed-in members on a profile, not for bulk listing.
-  res.json({ pros: (data || []).map(({ phone, email, ...rest }) => rest) });
+  res.json({ pros: (data || []).map(({ phone, email, ...rest }) => proRules.toPublicPro(rest)) });
 }
 
 async function foundingWall(req, res) {
@@ -172,7 +181,9 @@ async function getById(req, res) {
     delete pro.phone;
     delete pro.email;
   }
-  res.json(pro);
+  const result = proRules.toPublicPro(pro);
+  if (req.user && !isOwner) Object.assign(result, await require('./proConnectController').viewerContext(data.id, req.user.id));
+  res.json(result);
 }
 
 async function apply(req, res) {

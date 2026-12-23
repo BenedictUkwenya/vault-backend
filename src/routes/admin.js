@@ -47,6 +47,12 @@ router.get('/feedback', asyncHandler(supportController.adminListFeedback));
 router.get('/giveaways', asyncHandler(supportController.adminGiveaway));
 router.get('/qa-reviews', asyncHandler(prosController.adminQaReviews));
 
+const eventsController = require('../controllers/eventsController');
+const proConnect = require('../controllers/proConnectController');
+router.get('/deals/:id/guests', asyncHandler(eventsController.guests));
+router.get('/pro-connections', asyncHandler(proConnect.adminConnections));
+router.get('/pro-reviews', asyncHandler(proConnect.adminReviews));
+
 // Mutations require email verification token
 router.use(requireAdminStepUp);
 
@@ -75,5 +81,15 @@ router.patch('/pros/:id/needs-info', asyncHandler(prosController.adminNeedsInfo)
 router.patch('/verifications/:id', asyncHandler(prosController.adminUpdateVerification));
 router.patch('/feedback/:id', asyncHandler(supportController.adminUpdateFeedback));
 router.post('/giveaways/draw', asyncHandler(supportController.adminDrawGiveaway));
+
+// Events (redesign B1)
+router.patch('/deals/:id/event', asyncHandler(eventsController.adminSetEvent));
+router.post('/deals/:id/invites', asyncHandler(eventsController.adminInvite));
+router.delete('/deals/:id/invites/:userId', asyncHandler(eventsController.adminRemoveInvite));
+router.post('/deals/:id/checkin', asyncHandler(eventsController.checkIn));
+
+// BL Pro listing and reviews (redesign B2)
+router.patch('/pros/:id/listing', asyncHandler(proConnect.adminSetListing));
+router.patch('/pro-reviews/:id', asyncHandler(proConnect.adminModerateReview));
 
 module.exports = router;

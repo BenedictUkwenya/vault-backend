@@ -7,55 +7,22 @@ const terms = require('../utils/termsAcceptance');
 const passportService = require('../services/passportService');
 const notificationService = require('../services/notificationService');
 
-/**
- * New-deal access ladder: paying members always see deals before free members.
- * VIP, Founding Business and BL Pro subscribers (and admins): immediately.
- * Member and Student: after 12 hours. Free and signed-out: after 24 hours.
- */
-const HOUR_MS = 60 * 60 * 1000;
-const NO_CUTOFF = '9999-12-31T00:00:00.000Z';
+const {
+  waitHours,
+  earlyCutoff,
+  inEarlyAccess,
+  earlyAccessError,
+  applyScopeFilters,
+} = require('../services/dealAccess');
+const eventRules = require('../services/eventRules');
 
-async function waitHours(req) {
-  if (req._dealWaitHours !== undefined) return req._dealWaitHours;
-  const p = req.profile;
-  let hours = 24;
-  if (p) {
-    const tier = membership.effectiveTier(p);
-    if (['admin', 'super_admin'].includes(p.role) || membership.isVip(tier)) {
-      hours = 0;
-    } else {
-      // Founding Business / BL Pro subscribers see new deals immediately.
-      const { data: provider } = await supabase
-        .from('subscriptions')
-        .select('id')
-        .eq('user_id', req.user.id)
-        .in('subscription_type', membership.PROVIDER_TYPES)
-        .in('status', ['active', 'trialing', 'past_due'])
-        .limit(1);
-      if (provider?.length) hours = 0;
-      else if (membership.isPaidTier(tier)) hours = 12;
-    }
+/** Event fields a business may set (audience stays with admins, who run invitations). */
+function businessEventInput(body = {}) {
+  const input = {};
+  for (const key of eventRules.EVENT_KEYS) {
+    if (key !== 'audience' && body[key] !== undefined) input[key] = body[key];
   }
-  req._dealWaitHours = hours;
-  return hours;
-}
-
-/** Latest created_at this viewer may see. */
-async function earlyCutoff(req) {
-  const hours = await waitHours(req);
-  return hours === 0 ? NO_CUTOFF : new Date(Date.now() - hours * HOUR_MS).toISOString();
-}
-
-async function inEarlyAccess(deal, req) {
-  return !!deal?.created_at && deal.created_at > (await earlyCutoff(req));
-}
-
-function earlyAccessError(deal, hours) {
-  const opens = new Date(new Date(deal.created_at).getTime() + hours * HOUR_MS);
-  return {
-    error: `This deal is in early access for paying members. It opens to you on ${opens.toUTCString().slice(0, 22)} UTC. Upgrade to see new deals sooner.`,
-    code: 'vip_early_access',
-  };
+  return input;
 }
 
 /** Unscanned QR codes stop counting (and stop verifying) after this long. */
@@ -63,20 +30,6 @@ const PENDING_QR_TTL_MS = 48 * 60 * 60 * 1000;
 
 function qrExpiresAt(redeemedAt) {
   return new Date(new Date(redeemedAt || Date.now()).getTime() + PENDING_QR_TTL_MS).toISOString();
-}
-
-function applyCityFilter(query, city) {
-  const c = String(city || '').trim().replace(/[%_\\]/g, '');
-  if (!c) return query;
-  return query.ilike('business_city', `%${c}%`);
-}
-
-function applyScopeFilters(query, { city, country, category_id }) {
-  let q = applyCityFilter(query, city);
-  const ctry = String(country || '').trim().replace(/[%_\\]/g, '');
-  if (ctry) q = q.ilike('business_country', ctry);
-  if (category_id) q = q.eq('category_id', category_id);
-  return q;
 }
 
 async function getOwnedBusiness(userId, columns = 'id') {
@@ -228,24 +181,9 @@ async function popularDeals(req, res) {
   res.json(data);
 }
 
+/** Kept for the route table; events live in eventsController. */
 async function eventDeals(req, res) {
-  const query = applyScopeFilters(
-    supabase
-      .from('deals_with_business')
-      .select('*')
-      .eq('is_active', true)
-      .eq('business_is_approved', true)
-      .eq('deal_type', 'entertainment')
-      .gt('end_date', new Date().toISOString())
-    .lte('created_at', await earlyCutoff(req))
-      .order('created_at', { ascending: false })
-      .limit(15),
-    req.query
-  );
-  const { data, error } = await query;
-
-  if (error) return res.status(400).json({ error: error.message });
-  res.json(data);
+  return require('./eventsController').listEvents(req, res);
 }
 
 async function getById(req, res) {
@@ -274,7 +212,9 @@ async function getById(req, res) {
     ]);
     redemptionsLeft = Math.max(0, data.max_redemptions - (verifiedRes.count || 0) - (pendingRes.count || 0));
   }
-  res.json({ ...data, ...(extra || {}), redemptions_left: redemptionsLeft });
+  let deal = { ...data, ...(extra || {}), redemptions_left: redemptionsLeft };
+  if (deal.is_event) [deal] = await require('./eventsController').enrichEvents([deal], req);
+  res.json(deal);
 }
 
 async function redeem(req, res) {
@@ -292,6 +232,10 @@ async function redeem(req, res) {
   if (await inEarlyAccess(deal, req)) return res.status(403).json(earlyAccessError(deal, await waitHours(req)));
   if (!deal.is_active) return res.status(400).json({ error: 'Deal is no longer active' });
   if (new Date(deal.end_date) < new Date()) return res.status(400).json({ error: 'Deal has expired' });
+  // A free event has no discount to claim; members RSVP instead (and it must not use up a monthly redemption).
+  if (deal.is_event && !(Number(deal.discount_percentage) > 0)) {
+    return res.status(400).json({ error: 'This event is free. RSVP instead of redeeming.', code: 'rsvp_instead' });
+  }
   if (deal.business_owner_id && deal.business_owner_id === userId) {
     return res.status(403).json({ error: 'You can’t redeem deals at your own business.' });
   }
@@ -517,11 +461,21 @@ async function create(req, res) {
     return res.status(400).json({ error: 'Redemption limit must be a whole number of 1 or more.' });
   }
 
+  // Businesses can publish open events; invitation lists are run by Black Limitless.
+  const eventInput = businessEventInput(req.body);
+  const eventResult = eventRules.normalizeEventFields(eventInput);
+  if (eventResult.error) return res.status(400).json({ error: eventResult.error });
+
   let normalizedEndDate;
-  try {
-    normalizedEndDate = parseEndDate(end_date, business.timezone);
-  } catch (err) {
-    return res.status(400).json({ error: err.message });
+  if (eventResult.endDate) {
+    // An event stays listed until it ends.
+    normalizedEndDate = eventResult.endDate;
+  } else {
+    try {
+      normalizedEndDate = parseEndDate(end_date, business.timezone);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
   }
   if (new Date(normalizedEndDate) <= new Date()) {
     return res.status(400).json({ error: 'End date must be in the future.' });
@@ -542,7 +496,9 @@ async function create(req, res) {
     business_id: business.id,
     title,
     description,
-    discount_percentage,
+    discount_percentage: eventResult.fields.is_event && (discount_percentage === undefined || discount_percentage === null || discount_percentage === '')
+      ? 0
+      : Number(discount_percentage),
     deal_type: deal_type || 'general',
     redemption_method: redemption_method || 'qr',
     terms,
@@ -556,6 +512,7 @@ async function create(req, res) {
     image_url: primaryImage,
     images: gallery.length ? gallery : primaryImage ? [primaryImage] : [],
     original_price: priceNum,
+    ...eventResult.fields,
     is_active: true,
   };
 
@@ -618,7 +575,7 @@ async function update(req, res) {
 
   const { data: current } = await supabase
     .from('deals')
-    .select('id, admin_suspended_at, admin_suspended_reason')
+    .select('id, admin_suspended_at, admin_suspended_reason, end_date, discount_percentage, ' + eventRules.EVENT_KEYS.join(', '))
     .eq('id', req.params.id)
     .eq('business_id', business.id)
     .maybeSingle();
@@ -642,12 +599,15 @@ async function update(req, res) {
     });
   }
 
-  if (updates.discount_percentage !== undefined) {
-    const pct = Number(updates.discount_percentage);
-    if (!Number.isInteger(pct) || pct < 25 || pct > 100) {
-      return res.status(422).json({ error: 'Discount must be a whole number from 25 to 100.' });
-    }
-    updates.discount_percentage = pct;
+  // Events may be free; ordinary deals stay at 25% or more (also when an event becomes a deal).
+  const finalIsEvent = req.body.is_event !== undefined
+    ? req.body.is_event === true || req.body.is_event === 'true'
+    : !!current.is_event;
+  if (updates.discount_percentage !== undefined || finalIsEvent !== !!current.is_event) {
+    const pct = updates.discount_percentage !== undefined ? updates.discount_percentage : current.discount_percentage;
+    const discountMsg = eventRules.discountError(pct, finalIsEvent);
+    if (discountMsg) return res.status(422).json({ error: discountMsg });
+    if (updates.discount_percentage !== undefined) updates.discount_percentage = Number(pct);
   }
 
   if (updates.original_price !== undefined) {
@@ -672,6 +632,11 @@ async function update(req, res) {
       return res.status(400).json({ error: 'End date must be in the future.' });
     }
   }
+
+  const eventResult = eventRules.normalizeEventFields(businessEventInput(req.body), { current });
+  if (eventResult.error) return res.status(400).json({ error: eventResult.error });
+  Object.assign(updates, eventResult.fields);
+  if (eventResult.endDate) updates.end_date = eventResult.endDate;
 
   if (Array.isArray(updates.images)) {
     updates.images = updates.images.filter((url) => typeof url === 'string' && url.trim()).slice(0, 3);

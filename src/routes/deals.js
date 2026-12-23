@@ -3,6 +3,8 @@ const { body } = require('express-validator');
 const { authenticate, optionalAuthenticate, requireBusiness } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 const dealsController = require('../controllers/dealsController');
+const eventsController = require('../controllers/eventsController');
+const { discountError } = require('../services/eventRules');
 
 // Public — specific routes before /:id
 router.get('/', optionalAuthenticate, asyncHandler(dealsController.list));
@@ -18,6 +20,8 @@ router.get(
   asyncHandler(dealsController.getMyRedemption)
 );
 router.get('/:id/mine', authenticate, requireBusiness, asyncHandler(dealsController.getMine));
+// Event guest list for the business that runs the event (admins use /admin/deals/:id/guests).
+router.get('/:id/guests', authenticate, requireBusiness, asyncHandler(eventsController.guests));
 router.get('/:id', optionalAuthenticate, asyncHandler(dealsController.getById));
 
 // Auth required
@@ -27,6 +31,8 @@ router.post(
   asyncHandler(dealsController.redeem)
 );
 router.post('/verify-redemption', authenticate, asyncHandler(dealsController.verifyRedemption));
+router.post('/:id/rsvp', authenticate, asyncHandler(eventsController.rsvp));
+router.post('/:id/checkin', authenticate, requireBusiness, asyncHandler(eventsController.checkIn));
 
 // Business portal — create/update/delete
 router.post(
@@ -35,9 +41,14 @@ router.post(
   requireBusiness,
   [
     body('title').trim().notEmpty(),
-    body('discount_percentage')
-      .isInt({ min: 25, max: 100 })
-      .withMessage('Discount must be a whole number from 25 to 100.'),
+    body('discount_percentage').custom((value, { req }) => {
+      const isEvent = req.body.is_event === true || req.body.is_event === 'true';
+      // A free event may leave the discount out; it is stored as 0.
+      if (isEvent && (value === undefined || value === null || value === '')) return true;
+      const error = discountError(value, isEvent);
+      if (error) throw new Error(error);
+      return true;
+    }),
   ],
   asyncHandler(dealsController.create)
 );

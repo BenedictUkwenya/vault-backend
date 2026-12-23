@@ -15,6 +15,7 @@ router.patch(
   asyncHandler(usersController.updateProfile)
 );
 router.get('/savings', authenticate, asyncHandler(usersController.getSavings));
+router.get('/guestlist', authenticate, asyncHandler(require('../controllers/eventsController').guestlist));
 router.get('/favorites', authenticate, asyncHandler(usersController.getFavorites));
 router.get('/favorites/:businessId/status', authenticate, asyncHandler(usersController.isFavorite));
 router.post('/favorites/:businessId', authenticate, asyncHandler(usersController.toggleFavorite));
