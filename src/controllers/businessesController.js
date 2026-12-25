@@ -374,7 +374,31 @@ async function register(req, res) {
     });
   }
 
+  await notifyAdminsOfBusiness(data, false);
   res.status(201).json(data);
+}
+
+/**
+ * Tell every admin a business is waiting for review (F-34), as BL Pro applications do.
+ * Never fails the request.
+ */
+async function notifyAdminsOfBusiness(business, resubmitted) {
+  try {
+    const { data: admins } = await supabase.from('profiles').select('id').in('role', ['admin', 'super_admin']);
+    if (!admins?.length || !business?.id) return;
+    const place = [business.city, business.state].filter(Boolean).join(', ');
+    await notificationService.createNotifications(
+      admins.map((a) => ({
+        userId: a.id,
+        title: resubmitted ? 'Business resubmitted for review' : 'New business to review',
+        body: `${business.name}${place ? ` (${place})` : ''} is waiting for review.`,
+        type: 'system',
+        data: { kind: 'business_application', business_id: business.id },
+      }))
+    );
+  } catch (err) {
+    logger.warn('Business admin notification failed', { businessId: business?.id, message: err.message });
+  }
 }
 
 async function getMy(req, res) {
@@ -461,6 +485,7 @@ async function updateMy(req, res) {
   );
 
   if (error) return res.status(400).json({ error: error.message });
+  if (resubmitted) await notifyAdminsOfBusiness(data, true);
   res.json({ ...data, resubmitted });
 }
 

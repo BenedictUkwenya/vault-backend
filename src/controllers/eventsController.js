@@ -447,6 +447,15 @@ async function adminInvite(req, res) {
         { onConflict: 'deal_id,user_id', ignoreDuplicates: true }
       );
     if (error) return res.status(400).json({ error: error.message });
+    // An invitation is a new question: clear an earlier "Can't" so it shows under
+    // Invites instead of on no Guestlist tab at all (F-43). A declined RSVP holds no seat.
+    const { error: clearErr } = await supabase
+      .from('event_rsvps')
+      .delete()
+      .eq('deal_id', event.id)
+      .eq('status', 'declined')
+      .in('user_id', fresh);
+    if (clearErr) logger.warn('Clearing declined RSVPs on invite failed', { dealId: event.id, message: clearErr.message });
   }
 
   let notified = 0;
@@ -479,7 +488,11 @@ async function adminInvite(req, res) {
   res.json({ invited: fresh.length, already_invited: already.size, notified });
 }
 
-/** DELETE /admin/deals/:id/invites/:userId */
+/**
+ * DELETE /admin/deals/:id/invites/:userId
+ * On an invitation-only event the invitation is the ticket, so removing it also frees
+ * the member's seat (Going/Maybe), unless they've already checked in (F-43).
+ */
 async function adminRemoveInvite(req, res) {
   const { error, count } = await supabase
     .from('event_invites')
@@ -487,8 +500,27 @@ async function adminRemoveInvite(req, res) {
     .eq('deal_id', req.params.id)
     .eq('user_id', req.params.userId);
   if (error) return res.status(400).json({ error: error.message });
-  await logAdminAction(req, { action: 'event.uninvite', targetType: 'deal', targetId: req.params.id, after: { user_id: req.params.userId } });
-  res.json({ removed: count || 0 });
+
+  let rsvpRemoved = 0;
+  const { data: event } = await supabase.from('deals').select('id, audience').eq('id', req.params.id).maybeSingle();
+  if (event?.audience === 'invite_only') {
+    const { error: rsvpErr, count: n } = await supabase
+      .from('event_rsvps')
+      .delete({ count: 'exact' })
+      .eq('deal_id', event.id)
+      .eq('user_id', req.params.userId)
+      .is('checked_in_at', null);
+    if (rsvpErr) return res.status(400).json({ error: rsvpErr.message });
+    rsvpRemoved = n || 0;
+  }
+
+  await logAdminAction(req, {
+    action: 'event.uninvite',
+    targetType: 'deal',
+    targetId: req.params.id,
+    after: { user_id: req.params.userId, rsvp_removed: rsvpRemoved },
+  });
+  res.json({ removed: count || 0, rsvp_removed: rsvpRemoved });
 }
 
 module.exports = {

@@ -427,7 +427,11 @@ async function approveBusiness(req, res) {
 }
 
 async function rejectBusiness(req, res) {
-  const reason = String(req.body.reason || '').trim().slice(0, 500) || 'Does not meet our partner guidelines';
+  // The owner is shown this, so it must be a real reason, not a stock line (F-44).
+  const reason = String(req.body?.reason || '').trim().slice(0, 500);
+  if (reason.length < 5) {
+    return res.status(400).json({ error: 'Give the owner a reason (at least 5 characters). They see it.', code: 'reason_required' });
+  }
 
   const { data: existing } = await supabase
     .from('businesses')
