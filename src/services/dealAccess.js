@@ -40,8 +40,25 @@ async function earlyCutoff(req) {
   return hours === 0 ? NO_CUTOFF : new Date(Date.now() - hours * HOUR_MS).toISOString();
 }
 
+/** True when an admin has invited this signed-in member to this event. */
+async function isInvitedTo(deal, req) {
+  if (!deal?.is_event || !deal.id || !req.user?.id) return false;
+  const { data } = await supabase
+    .from('event_invites')
+    .select('deal_id')
+    .eq('deal_id', deal.id)
+    .eq('user_id', req.user.id)
+    .limit(1);
+  return !!data?.length;
+}
+
+/**
+ * Still in its early-access window for this viewer. An invitation skips the wait:
+ * an admin chose this member, so they can open the event and RSVP straight away.
+ */
 async function inEarlyAccess(deal, req) {
-  return !!deal?.created_at && deal.created_at > (await earlyCutoff(req));
+  if (!deal?.created_at || deal.created_at <= (await earlyCutoff(req))) return false;
+  return !(await isInvitedTo(deal, req));
 }
 
 function earlyAccessError(deal, hours) {
@@ -71,6 +88,7 @@ module.exports = {
   waitHours,
   earlyCutoff,
   inEarlyAccess,
+  isInvitedTo,
   earlyAccessError,
   applyCityFilter,
   applyScopeFilters,
