@@ -205,7 +205,27 @@ function firstName(fullName) {
   return first || 'Member';
 }
 
+/**
+ * Contact details on a host's guest list. Admins see emails; a business sees names only,
+ * because members answer an RSVP, not share their email with the venue.
+ */
+function guestContact(profile, { asAdmin }) {
+  return {
+    name: profile?.full_name || null,
+    email: asAdmin ? profile?.email || null : null,
+  };
+}
+
+/** CSV columns for the guest list export; no email column for a business. */
+function guestCsvHeader({ asAdmin }) {
+  return asAdmin
+    ? ['name', 'email', 'tier', 'status', 'invited', 'list', 'checked_in_at']
+    : ['name', 'tier', 'status', 'invited', 'list', 'checked_in_at'];
+}
+
 module.exports = {
+  guestContact,
+  guestCsvHeader,
   EVENT_KEYS,
   RSVP_STATUSES,
   AUDIENCES,

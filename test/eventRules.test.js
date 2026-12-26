@@ -143,3 +143,15 @@ test('discountError: events may be free, deals stay at 25% or more', () => {
   assert.match(rules.discountError(12.5, true), /whole number/);
   assert.match(rules.discountError(101, false), /25 to 100/);
 });
+
+test('guestContact: admins see the email, a business sees the name only', () => {
+  const profile = { full_name: 'Ada Obi', email: 'ada@example.com' };
+  assert.deepEqual(rules.guestContact(profile, { asAdmin: true }), { name: 'Ada Obi', email: 'ada@example.com' });
+  assert.deepEqual(rules.guestContact(profile, { asAdmin: false }), { name: 'Ada Obi', email: null });
+  assert.deepEqual(rules.guestContact(null, { asAdmin: true }), { name: null, email: null });
+});
+
+test('guestCsvHeader: no email column for a business', () => {
+  assert.ok(rules.guestCsvHeader({ asAdmin: true }).includes('email'));
+  assert.ok(!rules.guestCsvHeader({ asAdmin: false }).includes('email'));
+});

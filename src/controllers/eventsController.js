@@ -278,6 +278,8 @@ function csvCell(value) {
 async function guests(req, res) {
   const event = await loadManagedEvent(req, res);
   if (!event) return;
+  // Businesses get names only; emails are for the BLN admins.
+  const asAdmin = isAdmin(req.profile);
 
   const [rsvpRes, invRes] = await Promise.all([
     supabase
@@ -297,8 +299,7 @@ async function guests(req, res) {
   for (const inv of invRes.data || []) {
     people.set(inv.user_id, {
       user_id: inv.user_id,
-      name: inv.profiles?.full_name || null,
-      email: inv.profiles?.email || null,
+      ...rules.guestContact(inv.profiles, { asAdmin }),
       tier: inv.profiles ? membership.effectiveTier(inv.profiles) : null,
       avatar_url: inv.profiles?.avatar_url || null,
       invited: true,
@@ -310,8 +311,7 @@ async function guests(req, res) {
   for (const r of rsvpRes.data || []) {
     const base = people.get(r.user_id) || {
       user_id: r.user_id,
-      name: r.profiles?.full_name || null,
-      email: r.profiles?.email || null,
+      ...rules.guestContact(r.profiles, { asAdmin }),
       tier: r.profiles ? membership.effectiveTier(r.profiles) : null,
       avatar_url: r.profiles?.avatar_url || null,
       invited: false,
@@ -330,10 +330,13 @@ async function guests(req, res) {
   };
 
   if (req.query.format === 'csv') {
-    const header = ['name', 'email', 'tier', 'status', 'invited', 'list', 'checked_in_at'];
+    const header = rules.guestCsvHeader({ asAdmin });
     const lines = [header.join(',')].concat(
       list.map((p) =>
-        [p.name, p.email, p.tier, p.status || 'no reply', p.invited ? 'yes' : 'no', p.list_label, p.checked_in_at]
+        (asAdmin
+          ? [p.name, p.email, p.tier, p.status || 'no reply', p.invited ? 'yes' : 'no', p.list_label, p.checked_in_at]
+          : [p.name, p.tier, p.status || 'no reply', p.invited ? 'yes' : 'no', p.list_label, p.checked_in_at]
+        )
           .map(csvCell)
           .join(',')
       )
