@@ -282,12 +282,12 @@ async function guests(req, res) {
   const [rsvpRes, invRes] = await Promise.all([
     supabase
       .from('event_rsvps')
-      .select('user_id, status, checked_in_at, updated_at, profiles!event_rsvps_user_id_fkey(full_name, email, membership_tier, avatar_url)')
+      .select('user_id, status, checked_in_at, updated_at, profiles!event_rsvps_user_id_fkey(full_name, email, membership_tier, membership_expires_at, avatar_url)')
       .eq('deal_id', event.id)
       .order('updated_at', { ascending: true }),
     supabase
       .from('event_invites')
-      .select('user_id, list_label, created_at, profiles!event_invites_user_id_fkey(full_name, email, membership_tier, avatar_url)')
+      .select('user_id, list_label, created_at, profiles!event_invites_user_id_fkey(full_name, email, membership_tier, membership_expires_at, avatar_url)')
       .eq('deal_id', event.id),
   ]);
   if (rsvpRes.error) return res.status(400).json({ error: rsvpRes.error.message });
@@ -299,7 +299,7 @@ async function guests(req, res) {
       user_id: inv.user_id,
       name: inv.profiles?.full_name || null,
       email: inv.profiles?.email || null,
-      tier: inv.profiles?.membership_tier || null,
+      tier: inv.profiles ? membership.effectiveTier(inv.profiles) : null,
       avatar_url: inv.profiles?.avatar_url || null,
       invited: true,
       list_label: inv.list_label,
@@ -312,7 +312,7 @@ async function guests(req, res) {
       user_id: r.user_id,
       name: r.profiles?.full_name || null,
       email: r.profiles?.email || null,
-      tier: r.profiles?.membership_tier || null,
+      tier: r.profiles ? membership.effectiveTier(r.profiles) : null,
       avatar_url: r.profiles?.avatar_url || null,
       invited: false,
       list_label: null,

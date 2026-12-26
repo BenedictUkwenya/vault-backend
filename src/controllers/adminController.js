@@ -1,4 +1,7 @@
+const { currencyForCountry } = require('../utils/currency');
+const { summarizeSavings } = require('../services/savingsSummary');
 const supabase = require('../config/supabase');
+const { purgePersonalData } = require('../services/accountCleanup');
 const { toEvidenceRef, signEvidenceFields } = require('../utils/evidenceStorage');
 const logger = require('../config/logger');
 const { ensureBusinessRole } = require('../utils/ensureBusinessRole');
@@ -57,10 +60,12 @@ async function analyticsOverview(req, res) {
   const from = new Date(to.getTime() - windowMs);
   const prevFrom = new Date(from.getTime() - windowMs);
 
-  const [current, previous, platform] = await Promise.all([
+  const [current, previous, platform, savingsNow, savingsBefore] = await Promise.all([
     supabase.rpc('admin_analytics_overview', { p_from: from.toISOString(), p_to: to.toISOString() }),
     supabase.rpc('admin_analytics_overview', { p_from: prevFrom.toISOString(), p_to: from.toISOString() }),
     platformTotals(),
+    savingsByCurrency(from, to),
+    savingsByCurrency(prevFrom, from),
   ]);
 
   if (current.error) {
@@ -79,8 +84,36 @@ async function analyticsOverview(req, res) {
     to: to.toISOString(),
     ...data,
     previous_kpis: previous.error ? null : previous.data?.kpis ?? null,
+    // kpis.savings adds naira and dollars together; show these instead (QA N-31).
+    savings_by_currency: savingsNow,
+    previous_savings_by_currency: savingsBefore,
     platform,
   });
+}
+
+/** Verified savings in a window, one total per currency, largest count first. */
+async function savingsByCurrency(from, to) {
+  const { data, error } = await supabase
+    .from('redemptions')
+    .select('savings_amount, businesses(country)')
+    .gte('verified_at', from.toISOString())
+    .lt('verified_at', to.toISOString())
+    .limit(20000);
+  if (error) {
+    logger.warn('admin savings by currency failed', { error: error.message });
+    return null;
+  }
+  const buckets = new Map();
+  for (const r of data || []) {
+    const currency = currencyForCountry(r.businesses?.country);
+    const b = buckets.get(currency) || { currency, total: 0, count: 0 };
+    b.total += Number(r.savings_amount) || 0;
+    b.count += 1;
+    buckets.set(currency, b);
+  }
+  return [...buckets.values()]
+    .map((b) => ({ ...b, total: Math.round(b.total * 100) / 100 }))
+    .sort((a, b) => b.count - a.count || b.total - a.total);
 }
 
 async function platformTotals() {
@@ -144,7 +177,7 @@ async function getUser(req, res) {
   const { data: user, error } = await supabase.from('profiles').select('*').eq('id', id).single();
   if (error || !user) return res.status(404).json({ error: 'User not found' });
 
-  const [bookings, redemptions, business, referral] = await Promise.all([
+  const [bookings, redemptions, business, referral, verified] = await Promise.all([
     supabase.from('bookings').select('id', { count: 'exact', head: true }).eq('user_id', id),
     supabase.from('redemptions').select('id', { count: 'exact', head: true }).eq('user_id', id),
     supabase
@@ -159,7 +192,13 @@ async function getUser(req, res) {
       .eq('referred_id', id)
       .order('created_at', { ascending: true })
       .limit(1),
+    supabase.from('redemptions').select('savings_amount, verified_at, businesses(country)').eq('user_id', id).not('verified_at', 'is', null),
   ]);
+
+  // total_savings adds every currency together; this keeps them apart (QA N-31).
+  const savings = summarizeSavings(
+    (verified.data || []).map((r) => ({ savings_amount: r.savings_amount, verified_at: r.verified_at, country: r.businesses?.country }))
+  );
 
   res.json({
     ...user,
@@ -167,6 +206,7 @@ async function getUser(req, res) {
     bookings_count: bookings.count || 0,
     redemptions_count: redemptions.count || 0,
     business: business.data?.[0] || null,
+    savings_by_currency: savings.by_currency.map(({ currency, total, count }) => ({ currency, total, count })),
   });
 }
 
@@ -736,6 +776,7 @@ async function deleteUser(req, res) {
     logger.error('admin deleteUser failed', { id, message: error.message });
     return res.status(400).json({ error: error.message });
   }
+  await purgePersonalData(id, target.email);
 
   await logAdminAction(req, {
     action: 'user.delete',

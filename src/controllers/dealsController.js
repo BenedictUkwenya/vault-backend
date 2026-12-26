@@ -744,7 +744,7 @@ async function verifyRedemption(req, res) {
 
   const { data: redemption, error } = await supabase
     .from('redemptions')
-    .select('id, user_id, deal_id, business_id, redeemed_at, verified_at, deals(title, discount_percentage, is_active, end_date), profiles(full_name, membership_tier, avatar_url)')
+    .select('id, user_id, deal_id, business_id, redeemed_at, verified_at, deals(title, discount_percentage, is_active, end_date), profiles(full_name, membership_tier, membership_expires_at, avatar_url)')
     .eq('id', resolvedId)
     .single();
 
@@ -760,7 +760,7 @@ async function verifyRedemption(req, res) {
       is_valid: true,
       already_used: true,
       member_name: redemption.profiles?.full_name,
-      membership_tier: redemption.profiles?.membership_tier,
+      membership_tier: redemption.profiles ? membership.effectiveTier(redemption.profiles) : null,
       deal_title: redemption.deals?.title,
       discount_percentage: redemption.deals?.discount_percentage,
       redeemed_at: redemption.redeemed_at,
@@ -796,7 +796,7 @@ async function verifyRedemption(req, res) {
       is_valid: true,
       already_used: true,
       member_name: redemption.profiles?.full_name,
-      membership_tier: redemption.profiles?.membership_tier,
+      membership_tier: redemption.profiles ? membership.effectiveTier(redemption.profiles) : null,
       deal_title: redemption.deals?.title,
       discount_percentage: redemption.deals?.discount_percentage,
       redeemed_at: redemption.redeemed_at,
@@ -830,7 +830,7 @@ async function verifyRedemption(req, res) {
     already_used: false,
     member_name: redemption.profiles?.full_name,
     member_avatar_url: redemption.profiles?.avatar_url || null,
-    membership_tier: redemption.profiles?.membership_tier,
+    membership_tier: redemption.profiles ? membership.effectiveTier(redemption.profiles) : null,
     deal_title: redemption.deals?.title,
     discount_percentage: redemption.deals?.discount_percentage,
     redeemed_at: redemption.redeemed_at,

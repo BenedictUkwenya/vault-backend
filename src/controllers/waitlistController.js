@@ -46,6 +46,8 @@ async function join(req, res) {
 
   await marketsService.syncWaitlistCount(market.id);
 
+  // A member with no home city yet gets this one. Anyone else keeps theirs: joining a
+  // coming-soon city's waitlist moved a Lagos member to Baltimore (QA N-07).
   if (req.user?.id) {
     await supabase
       .from('profiles')
@@ -54,7 +56,8 @@ async function join(req, res) {
         market_id: market.id,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', req.user.id);
+      .eq('id', req.user.id)
+      .or('city.is.null,city.eq.');
   }
 
   try {

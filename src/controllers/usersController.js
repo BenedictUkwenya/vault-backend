@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { purgePersonalData } = require('../services/accountCleanup');
 const { summarizeSavings } = require('../services/savingsSummary');
 const stripeService = require('../services/stripeService');
 const marketsService = require('../services/marketsService');
@@ -275,6 +276,7 @@ async function deleteAccount(req, res) {
     });
   }
 
+  const { data: who } = await supabase.from('profiles').select('email').eq('id', userId).maybeSingle();
   await supabase.from('profiles').update({ is_banned: true }).eq('id', userId);
   const { error } = await supabase.auth.admin.deleteUser(userId);
   if (error) {
@@ -282,6 +284,7 @@ async function deleteAccount(req, res) {
     await supabase.from('profiles').update({ is_banned: false }).eq('id', userId);
     return res.status(400).json({ error: 'We could not delete your account. Please try again or contact support.' });
   }
+  await purgePersonalData(userId, who?.email || req.user.email);
 
   res.json({ deleted: true, canceled_subscriptions: subscriptions?.length ?? 0 });
 }

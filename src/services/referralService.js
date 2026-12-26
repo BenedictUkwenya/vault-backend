@@ -58,7 +58,7 @@ function shareUrls(code) {
 async function unlockAmbassador(referrerId) {
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id, role, ambassador_unlocked_at')
+    .select('*')
     .eq('id', referrerId)
     .maybeSingle();
 
@@ -68,7 +68,8 @@ async function unlockAmbassador(referrerId) {
   if (!profile.ambassador_unlocked_at) {
     patch.ambassador_unlocked_at = new Date().toISOString();
   }
-  if (profile.role === 'user') {
+  // A role_locked account (the store reviewer login) keeps its role (QA F-33).
+  if (profile.role === 'user' && !profile.role_locked) {
     patch.role = 'ambassador';
   }
 
