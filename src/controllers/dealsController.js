@@ -610,6 +610,19 @@ async function update(req, res) {
     if (updates.discount_percentage !== undefined) updates.discount_percentage = Number(pct);
   }
 
+  // Same rule as creating a deal: no limit, or a whole number of 1 or more (N-39).
+  if (updates.max_redemptions !== undefined) {
+    if (updates.max_redemptions === null || updates.max_redemptions === '') {
+      updates.max_redemptions = null;
+    } else {
+      const limit = Number(updates.max_redemptions);
+      if (!Number.isInteger(limit) || limit < 1) {
+        return res.status(400).json({ error: 'Redemption limit must be a whole number of 1 or more.' });
+      }
+      updates.max_redemptions = limit;
+    }
+  }
+
   if (updates.original_price !== undefined) {
     if (updates.original_price === null || updates.original_price === '') {
       updates.original_price = null;

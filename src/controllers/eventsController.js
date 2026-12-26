@@ -358,7 +358,7 @@ async function checkIn(req, res) {
   if (!userId) return res.status(400).json({ error: 'user_id required' });
   const undo = req.body?.undo === true;
 
-  const { data, error } = await supabase
+  let query = supabase
     .from('event_rsvps')
     .update({
       checked_in_at: undo ? null : new Date().toISOString(),
@@ -367,12 +367,22 @@ async function checkIn(req, res) {
     })
     .eq('deal_id', event.id)
     .eq('user_id', userId)
-    .in('status', ['going', 'maybe'])
-    .select('user_id, status, checked_in_at')
-    .maybeSingle();
+    .in('status', ['going', 'maybe']);
+  // A second check-in keeps the first time instead of overwriting it (N-44).
+  if (!undo) query = query.is('checked_in_at', null);
+  const { data, error } = await query.select('user_id, status, checked_in_at').maybeSingle();
   if (error) return res.status(400).json({ error: error.message });
-  if (!data) return res.status(404).json({ error: 'This member has not RSVP’d to this event.' });
-  res.json(data);
+  if (data) return res.json(data);
+
+  const { data: existing } = await supabase
+    .from('event_rsvps')
+    .select('user_id, status, checked_in_at')
+    .eq('deal_id', event.id)
+    .eq('user_id', userId)
+    .in('status', ['going', 'maybe'])
+    .maybeSingle();
+  if (!existing) return res.status(404).json({ error: 'This member has not RSVP’d to this event.' });
+  res.json({ ...existing, already_checked_in: !undo && !!existing.checked_in_at });
 }
 
 // ── Admin only ──────────────────────────────────────────────────────────────

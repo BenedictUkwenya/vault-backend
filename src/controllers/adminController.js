@@ -243,6 +243,8 @@ async function updateUser(req, res) {
     if (!Number.isInteger(n) || n < 0) return res.status(422).json({ error: 'Invalid streak_count' });
   }
   if (updates.is_banned !== undefined) updates.is_banned = !!updates.is_banned;
+  // Not a profile column: kept in the audit entry only (N-33).
+  const banReason = updates.is_banned === true ? String(req.body.ban_reason || '').trim().slice(0, 500) || null : null;
 
   const { data: target } = await supabase
     .from('profiles')
@@ -315,7 +317,7 @@ async function updateUser(req, res) {
     targetType: 'user',
     targetId: id,
     before: target,
-    after: updates,
+    after: banReason ? { ...updates, ban_reason: banReason } : updates,
   });
   res.json(data);
 }
